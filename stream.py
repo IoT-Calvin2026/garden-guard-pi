@@ -8,13 +8,32 @@ from picamera2.encoders import MJPEGEncoder
 from picamera2.outputs import FileOutput
 
 PAGE = """\
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
-<title>Raspberry Pi Live Stream</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pi Camera Stream</title>
+  <style>
+    body {
+      margin: 0;
+      background-color: #111;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    img.stream {
+      max-width: 100%;
+      max-height: 100vh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+    }
+  </style>
 </head>
 <body>
-<h1>Pi Camera Live Stream</h1>
-<img src="stream.mjpg" width="640" height="480" />
+  <img class="stream" src="stream.mjpg" alt="Live Pi Camera Feed">
 </body>
 </html>
 """
@@ -73,7 +92,7 @@ class StreamingServer(socketserver.ThreadingMixIn, server.HTTPServer):
 
 # Initialize Picamera2, encoder, and file output wrapper
 picam2 = Picamera2()
-config = picam2.create_video_configuration(main={"size": (640, 480)})
+config = picam2.create_video_configuration(main={"size": (1920, 1080)})
 picam2.configure(config)
 output = StreamingOutput()
 
