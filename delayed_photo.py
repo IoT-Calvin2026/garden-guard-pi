@@ -1,10 +1,13 @@
 from datetime import datetime
 from time import sleep
 from picamzero import Camera
+from pathlib import Path
 
 DELAY_SECONDS = 5  # Time between photos
 TOTAL_PHOTOS = 1  # Use a while True loop for infinite
-SAVE_DIRECTORY = "/home/pi/images"
+SAVE_DIRECTORY = "images"
+
+Path("images").mkdir(exist_ok=True)
 
 cam = Camera()
 
