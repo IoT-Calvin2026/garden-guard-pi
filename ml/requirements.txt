@@ -1,0 +1,6 @@
+# GardenGuard detection on the Pi (detect.py, export.py).
+# Use a venv made with --system-site-packages so it can also see picamera2 (needed for --camera).
+ultralytics>=8.4.0
+ncnn
+firebase-admin
+python-dotenv
