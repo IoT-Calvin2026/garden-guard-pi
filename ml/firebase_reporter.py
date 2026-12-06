@@ -7,9 +7,12 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import config
-from detector import Detection
+
+if TYPE_CHECKING:
+    from detector import Detection
 
 
 class FirebaseReporter:
@@ -34,22 +37,27 @@ class FirebaseReporter:
         self.db = firestore.client()
         self.bucket = storage.bucket()
         print(f"Firebase ready: photos -> {self.bucket.name}/{config.STORAGE_FOLDER}, "
-              f"details -> Firestore '{config.DETECTIONS_COLLECTION}'")
+              f"details -> Firestore '{config.MOTION_DETECTION_COLLECTION}'")
 
     def report(self, detection: Detection, image: Path, ts: datetime, motion_score: float) -> str:
-        """Upload the photo, then add the Firestore document. Returns the new document's id."""
+        """Upload a photo and create a linked motion event and detection."""
         storage_path = f"{config.STORAGE_FOLDER}/{image.name}"
         self.bucket.blob(storage_path).upload_from_filename(str(image), content_type="image/jpeg")
 
-        _, doc = self.db.collection(config.DETECTIONS_COLLECTION).add({
+        event_ref = self.db.collection(config.EVENT_COLLECTION).document()
+        detection_ref = self.db.collection(config.MOTION_DETECTION_COLLECTION).document()
+        batch = self.db.batch()
+        batch.set(event_ref, config.make_event_record(config.MOTION_EVENT_TYPE, ts))
+        batch.set(detection_ref, {
+            "eventID": event_ref,
             "label": detection.label,
             "confidence": round(detection.confidence, 3),
             "box": list(detection.box),
             "motionScore": round(motion_score, 1),
             "imagePath": storage_path,
-            "createdAt": ts,
         })
-        return doc.id
+        batch.commit()
+        return detection_ref.id
 
 
 def connect() -> FirebaseReporter | None:

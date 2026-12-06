@@ -69,7 +69,11 @@ def main():
             if reporter:
                 try:
                     doc_id = reporter.report(det, path, ts, score)
-                    print(f"  uploaded to Firebase (detections/{doc_id})")
+                    print(
+                        f"  uploaded to Firebase: Firestore "
+                        f"{config.MOTION_DETECTION_COLLECTION}/{doc_id}; "
+                        f"Storage {config.STORAGE_FOLDER}/{path.name}"
+                    )
                 except Exception as error:   # no internet, permissions... keep watching anyway
                     print(f"  [warn] upload failed ({error}); the photo is still saved at {path}")
     except KeyboardInterrupt:

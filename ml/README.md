@@ -5,32 +5,40 @@ recognizes something we watch for, the photo goes to Firebase Storage and the de
 Firestore.
 
 ```text
-live stream (stream.py) ──► motion? ──► YOLO26n on 3 frames ──► photo saved in ml/captures/
-                                                              ├─► Firebase Storage: detections/<time>_<label>.jpg
-                                                              └─► Firestore "detections" document
+live stream ──► motion? ──► YOLO26n on 3 frames ──► photo saved in ml/captures/
+                                                   ├─► Firebase Storage: detections/<time>_<label>.jpg
+                                                   └─► Firestore event + motion_detection documents
 ```
 
 Training and webcam testing happen on a Mac, in the `GardenGuard/ML` folder.
 
 ## Why it reads the stream
 
-Only one program can use the Pi camera at a time. `stream.py` already has it, so by default
-detection watches `http://localhost:8000/stream.mjpg` like any other viewer. That way the live
-feed and detection can run together, and nothing in `stream.py` changes.
+Only one program can use the Pi camera at a time. The `picam.service` system service runs
+`stream.py`; by default detection watches `http://localhost:8000/stream.mjpg` locally on the Pi.
+That lets detection and the live feed share the stream without opening the camera a second time.
 
-If the stream isn't running, use `--camera` to open the camera directly.
+Keep `picam.service` running when using the default mode. Do not start a second `stream.py`.
+For a browser on another device, use `http://<pi-ip>:8000/` or forward port 8000 in VS Code;
+`localhost` in the detector's terminal refers to the Pi, not your browser's computer.
+
+Use `--camera` only when `picam.service` is stopped and the active Python environment can
+access the system `picamera2` package.
 
 ## Setup (once, on the Pi)
 
+These commands reuse the repository's root `.venv`; do not create a second
+environment under `ml/`.
+
 ```bash
-cd ~/garden-guard-pi/ml
-python3 -m venv --system-site-packages .venv   # --system-site-packages lets it see picamera2
+cd ~/garden-guard-pi
 source .venv/bin/activate
-pip install -r requirements.txt                 # about 1-1.5 GB, mostly PyTorch
-python export.py                                # downloads yolo26n.pt and makes models/yolo26n_ncnn_model
+mkdir -p "$HOME/pip-tmp"
+TMPDIR="$HOME/pip-tmp" python -m pip install -r ml/requirements.txt
+python ml/export.py                             # downloads yolo26n.pt and makes ml/models/yolo26n_ncnn_model
 ```
 
-For Firebase, the repo's `.env` (one folder up) needs the same key the simulator uses:
+For Firebase, the repo's `.env` needs the same key the simulator uses:
 
 ```
 FIREBASE_SERVICE_ACCOUNT=firebase-service-account.json
@@ -43,28 +51,33 @@ Storage has to be turned on once in the Firebase console (Build → Storage → 
 ## Run
 
 ```bash
-cd ~/garden-guard-pi/ml
+cd ~/garden-guard-pi
 source .venv/bin/activate
 
-python detect.py                 # watch the live stream (start stream.py first)
-python detect.py --camera        # use the camera directly (stream.py must be stopped)
-python detect.py --no-firebase   # test without uploading anything
+python ml/detect.py                 # watch the systemd-managed live stream
+python ml/detect.py --camera        # direct camera access; stop picam.service first
+python ml/detect.py --no-firebase   # test without uploading anything
 ```
 
 Stop it with Ctrl+C.
 
 ## What gets saved
 
-Each detection makes one document in Firestore's `detections` collection:
+Each detection creates an `event` document with `eventType: "motion"` and a
+linked document in the `motion_detection` collection. The `eventID` field is a
+Firestore reference to the parent event. Local weather fields are placeholders
+until an NWS source is connected.
+
+The `motion_detection` document contains:
 
 | Field | Example | Meaning |
 | --- | --- | --- |
+| `eventID` | reference to `event/<document-id>` | Parent motion event |
 | `label` | `"cat"` | What YOLO thinks it is |
 | `confidence` | `0.87` | How sure it is (0 to 1) |
 | `box` | `[412, 230, 690, 515]` | Where it is in the photo: x1, y1, x2, y2 in pixels |
 | `motionScore` | `24.5` | How much the picture changed |
 | `imagePath` | `"detections/20261205_153012_cat.jpg"` | The photo's path in Firebase Storage |
-| `createdAt` | timestamp | When it was seen |
 
 Photos are also kept on the Pi in `ml/captures/`. If Firebase can't be reached, detection keeps
 running and only saves locally.

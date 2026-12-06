@@ -43,12 +43,17 @@ class StreamSource:
         while not self._stopping.is_set():
             try:
                 with urllib.request.urlopen(self.url, timeout=10) as response:
-                    print(f"Watching the live stream at {self.url}")
+                    print(
+                        "Detector connected to the Pi-local camera stream. "
+                        "That address is for the detector, not a browser on your computer. "
+                        "To watch from another device, open http://<PI-IP>:8000/ "
+                        "or forward port 8000 in VS Code."
+                    )
                     self._read_parts(response)
                 print("The live stream ended. Reconnecting...")
             except (urllib.error.URLError, OSError) as error:
-                print(f"[waiting] can't reach the stream at {self.url} ({error}). "
-                      f"Is stream.py running? Trying again in {self.RETRY_S}s")
+                print(f"[waiting] no response or frames from {self.url} ({error}). "
+                      f"Check picam.service, then retrying in {self.RETRY_S}s")
             self._stopping.wait(self.RETRY_S)
 
     def _read_parts(self, response):
