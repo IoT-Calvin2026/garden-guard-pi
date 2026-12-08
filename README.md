@@ -1,11 +1,21 @@
 # garden-guard-pi
 
-This repository holds the core Raspberry Pi code for the Garden Guard monitoring system, including simulated Firestore data and the HTTP MJPEG video live stream.
+This repository holds the core Raspberry Pi code for the Garden Guard monitoring system, which includes the picamera live stream, YOLO AI motion detection, connection to Firebase, and the Zigbee2MQTT docker container.
 
-## Vscode PI Setup
+## Zigbee2MQTT Setup
 
-- When logged into the pi over SSH, make sure the Remote - SSH extension is installed to develop in vscode.
-- When logged in over raspberrypi connect, install the Remote - Tunnels extension and run ```code tunnel``` to start the vscode server. 
+1. Install Mosquitto on the Pi with ```sudo apt install-y mosquitto mosquitto-clients```
+2. Add a local config file at /etc/mosquitto/conf.d/local.conf and allow mosquitto to listen to the docker container that will run Zigbee2MQTT: 
+```
+listener 1883 172.17.0.1
+allow_anonymous true
+```
+3. Enable and start the mosquitto broker service.
+4. Install Docker on the Pi and create the ```docker-compose.yml``` file as shown [here](https://www.zigbee2mqtt.io/guide/installation/02_docker.html)
+5. Connect the Zigbee USB to the Pi and place its name (found via ```ls -l /dev/serial/by-id```) under the devices section.
+6. Spin up the docker container and navigate to the onboarding found at port 8080
+7. Enable frontend, set the adapter's corresponding driver, set the mqtt server to route to ```mqtt://172.17.0.1:1883``` (the docker container), and then submit.
+8. Navigate to the Pi's IP address at port 8080 and add devices!
 
 ## Local Development
 
@@ -15,11 +25,6 @@ python3 -m venv .venv
 source .venv/bin/activate
 mkdir -p "$HOME/pip-tmp"
 TMPDIR="$HOME/pip-tmp" python -m pip install -r requirements.txt
-```
-
-Next, start the HiveMQ broker in a docker container using and replace EXAMPLE-KEY with your free license key:
-```
-docker run --name hivemq -p 8080:8080 -p 1883:1883 --pull=always -e HIVEMQ_LICENSE_KEY='EXAMPLE-KEY' -e HIVEMQ_LOG_BASED_CLUSTERING_ENABLED=true   hivemq/hivemq4:latest
 ```
 
 ## Firebase data simulator
@@ -80,6 +85,37 @@ legacy `events`, `soil_moisture`, or `motion` collections; legacy `detections`
 documents are retained and their image references are respected. Use `--yes`
 only for trusted automation.
 
-## Camera
+## Haozee Soil Moisture Sensor Listener
 
-To take a photo, set the DELAY_SECONDS, TOTAL_PHOTOS, and SAVE_DIRECTORY variables in ```delayed_photo.py``` and run the script.
+`soil_moisture_listener.py` subscribes to the configured Zigbee2MQTT device [Haozee HZ-SL10](https://www.zigbee2mqtt.io/devices/HZ-SL10.html) topic and writes each JSON reading to Firestore as a linked `event` and `sensor_reading`.
+
+The following fields are tracked for each reading:
+    - `soil_moisture` as `soilMoisture`
+    - `temperature`, `battery`, `dry`, and `illuminance`
+    - `temperature_unit` to `temperatureUnit`. 
+    - `SENSOR_ID` to name the source of the reading, same as the Zigbee sensor name.
+
+Each event also includes `localTemperature` and `localConditions` from the latest National Weather Service observation for the Grand Rapids airport (KGRR); the weather reading is cached for 10 minutes. If an NWS request fails after the
+cached observation expires, that MQTT reading is logged and skipped.
+
+`SENSOR_ID` string must be added to `.env`, optionally `MQTT_HOST` and `MQTT_PORT` if they ever change. Otherwise, the listener assumes the following defaults:
+
+```ini
+MQTT_HOST=172.17.0.1
+MQTT_PORT=1883
+MQTT_TOPIC=zigbee2mqtt/SENSOR_ID
+```
+
+To run manually:
+
+```
+source .venv/bin/activate
+python3 soil_moisture_listener.py
+```
+
+The listener timestamps each received message. All temperatures by default are reported in Celsius. Messages without a numeric `soil_moisture`
+value, or with a value outside 0-100, are logged and ignored.
+
+## Camera Tools
+
+The camera cannot be used by more than one script at the same time. To take a photo, stop picam.service from running. Next, set the DELAY_SECONDS, TOTAL_PHOTOS, and SAVE_DIRECTORY variables in ```tools/delayed_photo.py``` and run the script.

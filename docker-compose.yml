@@ -1,0 +1,14 @@
+services:
+  zigbee2mqtt:
+    container_name: zigbee2mqtt
+    image: ghcr.io/koenkk/zigbee2mqtt
+    restart: unless-stopped
+    volumes:
+      - ./data:/app/data
+      - /run/udev:/run/udev:ro
+    ports:
+      - 8080:8080
+    environment:
+      - TZ=America/Detroit
+    devices:
+      - /dev/serial/by-id/usb-dresden_elektronik_ConBee_III_DE03475726-if00-port0:/dev/ttyUSB0
