@@ -4,6 +4,8 @@ Anything marked "(.env)" can be changed in the repo's .env file without editing 
 """
 
 import os
+import random
+from datetime import datetime
 from pathlib import Path
 
 ML_DIR = Path(__file__).resolve().parent
@@ -50,5 +52,19 @@ FIREBASE_SERVICE_ACCOUNT = os.getenv("FIREBASE_SERVICE_ACCOUNT")   # (.env) same
 FIREBASE_STORAGE_BUCKET = os.getenv(                                # (.env)
     "FIREBASE_STORAGE_BUCKET", "garden-guard-2ef76.firebasestorage.app"
 )
-DETECTIONS_COLLECTION = "detections"
+EVENT_COLLECTION = "event"
+SENSOR_READING_COLLECTION = "sensor_reading"
+MOTION_DETECTION_COLLECTION = "motion_detection"
+SENSOR_EVENT_TYPE = "sensor"
+MOTION_EVENT_TYPE = "motion"
+LOCAL_CONDITIONS = ("Clear", "Cloudy", "Rain", "Thunderstorms", "Sunny", "Fog")
 STORAGE_FOLDER = "detections"
+
+
+def make_event_record(event_type: str, created_at: datetime) -> dict[str, object]:
+    return {
+        "createdAt": created_at,
+        "localTemp": round(random.uniform(-10, 45), 1),
+        "localConditions": random.choice(LOCAL_CONDITIONS),
+        "eventType": event_type,
+    }
