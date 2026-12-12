@@ -11,12 +11,17 @@ Run export.py once first, so models/yolo26n_ncnn_model exists. Press Ctrl+C to s
 
 import argparse
 import json
+from pathlib import Path
+import sys
 import time
+
+sys.path.insert(1, str(Path(__file__).resolve().parent.parent))
 
 import numpy as np
 
 import config
 import firebase_reporter
+import firebase_store
 from detector import MotionDetector, WildlifeDetector, make_event, save_capture
 from sources import CameraSource, StreamSource
 
@@ -71,8 +76,8 @@ def main():
                     doc_id = reporter.report(det, path, ts, score)
                     print(
                         f"  uploaded to Firebase: Firestore "
-                        f"{config.MOTION_DETECTION_COLLECTION}/{doc_id}; "
-                        f"Storage {config.STORAGE_FOLDER}/{path.name}"
+                        f"{firebase_store.MOTION_DETECTION_COLLECTION}/{doc_id}; "
+                        f"Storage {firebase_store.STORAGE_FOLDER}/{path.name}"
                     )
                 except Exception as error:   # no internet, permissions... keep watching anyway
                     print(f"  [warn] upload failed ({error}); the photo is still saved at {path}")

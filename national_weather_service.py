@@ -1,3 +1,5 @@
+"""Retrieves local temperature and conditions at GRR airport from the NWS for reporting with an event."""
+
 import json
 import math
 import time
@@ -48,8 +50,10 @@ def get_current_conditions():
         or not math.isfinite(temperature)
     ):
         raise WeatherAPIError("NWS response has an invalid temperature")
-    if not isinstance(conditions, str) or not conditions.strip():
+    if not isinstance(conditions, str):
         raise WeatherAPIError("NWS response has invalid conditions")
+    if not conditions.strip():
+        conditions = "Unavailable"
 
     _cached_observation = {
         "localTemperature": round(float(temperature), 1),

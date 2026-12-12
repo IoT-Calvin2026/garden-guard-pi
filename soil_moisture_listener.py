@@ -3,15 +3,12 @@ import logging
 import math
 import os
 from datetime import datetime, timezone
-from pathlib import Path
 
-import firebase_admin
 import paho.mqtt.client as mqtt
-from firebase_admin import credentials, firestore
 from google.api_core.exceptions import GoogleAPICallError
 
-from ml import config as ml_config
-from national_weather_service import WeatherAPIError, get_current_conditions
+import firebase_store
+from national_weather_service import WeatherAPIError
 
 
 SENSOR_ID = os.getenv("SENSOR_ID")
@@ -25,26 +22,6 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(message)s",
 )
 logger = logging.getLogger(__name__)
-
-
-def initialize_firestore():
-    service_account = ml_config.FIREBASE_SERVICE_ACCOUNT
-    if not service_account:
-        raise RuntimeError("FIREBASE_SERVICE_ACCOUNT must be set in .env")
-
-    key_path = Path(service_account).expanduser()
-    if not key_path.is_absolute():
-        key_path = ml_config.REPO_DIR / key_path
-    if not key_path.is_file():
-        raise RuntimeError(f"Firebase service account file not found: {key_path}")
-
-    try:
-        app = firebase_admin.get_app()
-    except ValueError:
-        app = firebase_admin.initialize_app(
-            credentials.Certificate(str(key_path))
-        )
-    return firestore.client(app=app)
 
 
 def _number(payload, field, *, required=False):
@@ -84,19 +61,16 @@ def save_reading(db, payload):
             raise ValueError("temperature_unit must be a string")
         reading["temperatureUnit"] = temperature_unit
 
-    event_ref = db.collection(ml_config.EVENT_COLLECTION).document()
-    reading_ref = db.collection(ml_config.SENSOR_READING_COLLECTION).document()
-    reading["eventID"] = event_ref
-    weather = get_current_conditions()
-
-    batch = db.batch()
-    batch.set(event_ref, {
-        "createdAt": datetime.now(timezone.utc),
-        "eventType": ml_config.SENSOR_EVENT_TYPE,
-        **weather,
-    })
-    batch.set(reading_ref, reading)
-    batch.commit()
+    event = firebase_store.make_event_record(
+        firebase_store.SENSOR_EVENT_TYPE,
+        datetime.now(timezone.utc),
+    )
+    _, reading_ref = firebase_store.write_event_with_child(
+        db,
+        event,
+        firebase_store.SENSOR_READING_COLLECTION,
+        reading,
+    )
     return reading_ref.id
 
 
@@ -126,14 +100,14 @@ def on_message(client, db, message):
 
     logger.info(
         "Saved sensor reading %s/%s from %s",
-        ml_config.SENSOR_READING_COLLECTION,
+        firebase_store.SENSOR_READING_COLLECTION,
         document_id,
         message.topic,
     )
 
 
 def main():
-    db = initialize_firestore()
+    db = firebase_store.initialize_firestore()
     client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
     client.user_data_set(db)
     client.on_connect = on_connect
@@ -142,7 +116,7 @@ def main():
 
     logger.info("Connecting to MQTT broker at %s:%s", MQTT_HOST, MQTT_PORT)
     client.connect(MQTT_HOST, MQTT_PORT, keepalive=60)
-    logger.info("Listening for soil moisture readings. Press Ctrl+C to stop.")
+    logger.info("Listening for soil moisture readings.")
     client.loop_forever()
 
 

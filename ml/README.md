@@ -15,12 +15,12 @@ Training and webcam testing happen on a Mac, in the `GardenGuard/ML` folder.
 ## Why it reads the stream
 
 Only one program can use the Pi camera at a time. The `picam.service` system service runs
-`stream.py`; by default detection watches `http://localhost:8000/stream.mjpg` locally on the Pi.
+`stream.py`; by default detection watches `http://localhost:8000` locally on the Pi.
 That lets detection and the live feed share the stream without opening the camera a second time.
 
 Keep `picam.service` running when using the default mode. Do not start a second `stream.py`.
-For a browser on another device, use `http://<pi-ip>:8000/` or forward port 8000 in VS Code;
-`localhost` in the detector's terminal refers to the Pi, not your browser's computer.
+The MJPEG feed is available at `http://<pi-ip>:8000` or by forwarding port 8000
+in VS Code; `localhost` in the detector's terminal refers to the Pi, not your browser's computer.
 
 Use `--camera` only when `picam.service` is stopped and the active Python environment can
 access the system `picamera2` package.
@@ -38,15 +38,11 @@ TMPDIR="$HOME/pip-tmp" python -m pip install -r ml/requirements.txt
 python ml/export.py                             # downloads yolo26n.pt and makes ml/models/yolo26n_ncnn_model
 ```
 
-For Firebase, the repo's `.env` needs the same key the simulator uses:
+For Firebase, optionally add the image storage bucket address to the repo's `.env` if the default changes:
 
 ```
-FIREBASE_SERVICE_ACCOUNT=firebase-service-account.json
-# optional, this is the default:
 FIREBASE_STORAGE_BUCKET=garden-guard-2ef76.firebasestorage.app
 ```
-
-Storage has to be turned on once in the Firebase console (Build → Storage → Get started).
 
 ## Run
 
@@ -65,8 +61,9 @@ Stop it with Ctrl+C.
 
 Each detection creates an `event` document with `eventType: "motion"` and a
 linked document in the `motion_detection` collection. The `eventID` field is a
-Firestore reference to the parent event. Local weather fields are placeholders
-until an NWS source is connected.
+Firestore reference to the parent event. `localTemperature` and
+`localConditions` come from the latest NWS observation for Grand Rapids airport
+(KGRR), cached for 10 minutes.
 
 The `motion_detection` document contains:
 
