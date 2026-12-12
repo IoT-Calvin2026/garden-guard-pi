@@ -28,7 +28,7 @@ FIREBASE_SERVICE_ACCOUNT=firebase-service-account.json
 listener 1883 172.17.0.1
 allow_anonymous true
 ```
-3. Enable and start the mosquitto broker service.
+3. To make sure mosquitto can start on reboot, edit the system service file and add `After=docker.service` and `Requires=docker.serice` so that it waits for the zigbee container before trying to connect. Enable and start the mosquitto broker service.
 4. Install Docker on the Pi and create the ```docker-compose.yml``` file as shown [here](https://www.zigbee2mqtt.io/guide/installation/02_docker.html)
 5. Connect the Zigbee USB to the Pi and place its name (found via ```ls -l /dev/serial/by-id```) under the devices section.
 6. Spin up the docker container and navigate to the onboarding found at port 8080
