@@ -2,24 +2,9 @@
 
 This repository holds the core Raspberry Pi code for the Garden Guard monitoring system, which includes the picamera live stream, YOLO AI motion detection, connection to Firebase, and the Zigbee2MQTT docker container.
 
-## Zigbee2MQTT Setup
-
-1. Install Mosquitto on the Pi with ```sudo apt install-y mosquitto mosquitto-clients```
-2. Add a local config file at /etc/mosquitto/conf.d/local.conf and allow mosquitto to listen to the docker container that will run Zigbee2MQTT: 
-```
-listener 1883 172.17.0.1
-allow_anonymous true
-```
-3. Enable and start the mosquitto broker service.
-4. Install Docker on the Pi and create the ```docker-compose.yml``` file as shown [here](https://www.zigbee2mqtt.io/guide/installation/02_docker.html)
-5. Connect the Zigbee USB to the Pi and place its name (found via ```ls -l /dev/serial/by-id```) under the devices section.
-6. Spin up the docker container and navigate to the onboarding found at port 8080
-7. Enable frontend, set the adapter's corresponding driver, set the mqtt server to route to ```mqtt://172.17.0.1:1883``` (the docker container), and then submit.
-8. Navigate to the Pi's IP address at port 8080 and add devices!
-
 ## Local Development
 
-Ensure the virtual environment and required packages are installed.
+Ensure the virtual environment and required packages are installed. No requirements are needed for the picam service to run, but the venv is needed with the requirements defined in the root folder for `soil_moisture_listener.py` to run, and requirements defined under the `ml/` folder are needed for the vision system to run.
 ```
 python3 -m venv .venv
 source .venv/bin/activate
@@ -27,65 +12,30 @@ mkdir -p "$HOME/pip-tmp"
 TMPDIR="$HOME/pip-tmp" python -m pip install -r requirements.txt
 ```
 
-## Firebase data simulator
+## Firebase Setup
 
-The Pi writes random data directly to Firestore without a backend or MQTT
-broker. Add `FIREBASE_SERVICE_ACCOUNT=firebase-service-account.json` to `.env`.
-
-The simulator creates related `event` and `sensor_reading` documents. Firestore
-document IDs are the primary keys; `sensor_reading.eventID` is a Firestore
-reference to its parent event. It uses these fields:
-
-- `event`: `createdAt`, `localTemp`, `localConditions`, `eventType`
-- `sensor_reading`: `eventID`, `sensorID`, `soilMoisture`, `humidity`, `temperature`
-
-For now, the simulator generates placeholder local weather values. `eventType`
-is `sensor`; motion detections create their own `motion` event.
-
-Create documents interactively:
+The firestore app initialization is done globally in `firebase_store.py`. Add the service account path to the repo's `.env`:
 
 ```
-source .venv/bin/activate
-python3 firebase_simulator.py
+FIREBASE_SERVICE_ACCOUNT=firebase-service-account.json
 ```
 
-The script asks how many Event and Sensor Reading pairs to create.
+## Zigbee2MQTT and Mosquitto Setup
 
-Create a specific number without a prompt:
-
+1. Install Mosquitto on the Pi with ```sudo apt install-y mosquitto mosquitto-clients```
+2. Add a local config file at /etc/mosquitto/conf.d/local.conf and allow mosquitto to listen to the docker container that will run Zigbee2MQTT: 
 ```
-python3 firebase_simulator.py --create 10
+listener 1883 172.17.0.1
+allow_anonymous true
 ```
+3. To make sure mosquitto can start on reboot, edit the system service file and add `After=docker.service` and `Requires=docker.serice` so that it waits for the zigbee container before trying to connect. Enable and start the mosquitto broker service.
+4. Install Docker on the Pi and create the ```docker-compose.yml``` file as shown [here](https://www.zigbee2mqtt.io/guide/installation/02_docker.html)
+5. Connect the Zigbee USB to the Pi and place its name (found via ```ls -l /dev/serial/by-id```) under the devices section.
+6. Spin up the docker container and navigate to the onboarding found at port 8080
+7. Enable frontend, set the adapter's corresponding driver, set the mqtt server to route to ```mqtt://172.17.0.1:1883``` (the docker container), and then submit.
+8. Navigate to the Pi's IP address at port 8080 and add devices!
 
-Delete the oldest sensor or motion events and their linked documents. With
-`--delete-type both`, the count applies separately to each event type:
-
-```
-python3 firebase_simulator.py --delete 10
-python3 firebase_simulator.py --delete 10 --delete-type sensor
-```
-
-The script asks for an event type when `--delete-type` is omitted, and asks for
-a count when `--delete` has no number. Linked Firestore child documents are
-deleted with their parent. Motion images in Firebase Storage are removed only
-when no remaining `motion_detection` or legacy `detections` document refers to
-the same object. The script accepts Storage object paths and Firebase download
-URLs; it does not need or store a download token.
-
-Clear the modeled `event`, `sensor_reading`, and `motion_detection` collections:
-
-```
-python3 firebase_simulator.py --clear
-```
-
-The clear command prints a warning and requires typing `DELETE` before
-changes are made. It clears the modeled Firestore collections and removes
-unshared linked Storage images. It does not migrate or clear documents in the
-legacy `events`, `soil_moisture`, or `motion` collections; legacy `detections`
-documents are retained and their image references are respected. Use `--yes`
-only for trusted automation.
-
-## Haozee Soil Moisture Sensor Listener
+## Soil Moisture Sensor Listener
 
 `soil_moisture_listener.py` subscribes to the configured Zigbee2MQTT device [Haozee HZ-SL10](https://www.zigbee2mqtt.io/devices/HZ-SL10.html) topic and writes each JSON reading to Firestore as a linked `event` and `sensor_reading`.
 
@@ -106,16 +56,12 @@ MQTT_PORT=1883
 MQTT_TOPIC=zigbee2mqtt/SENSOR_ID
 ```
 
-To run manually:
+When run, the listener timestamps each received message. All temperatures by default are reported in Celsius. Messages without a numeric `soil_moisture` value, or with a value outside 0-100, are logged and ignored.
 
-```
-source .venv/bin/activate
-python3 soil_moisture_listener.py
-```
+## Camera and Livestream
 
-The listener timestamps each received message. All temperatures by default are reported in Celsius. Messages without a numeric `soil_moisture`
-value, or with a value outside 0-100, are logged and ignored.
+The streaming server is setup in `stream.py` and runs in the background via picam.service, served to the default root endpoint `/` at port 8000. Expose the port on the pi to tunnel to the stream or visit the pi's ip address at port 8000 when on the local network.
 
-## Camera Tools
+The camera cannot be used by more than one script at the same time. To take a photo manually, stop picam.service from running. Next, set the DELAY_SECONDS, TOTAL_PHOTOS, and SAVE_DIRECTORY variables in ```tools/delayed_photo.py``` and run the script.
 
-The camera cannot be used by more than one script at the same time. To take a photo, stop picam.service from running. Next, set the DELAY_SECONDS, TOTAL_PHOTOS, and SAVE_DIRECTORY variables in ```tools/delayed_photo.py``` and run the script.
+Visit the README in the `ml/` directory for instructions on running the YOLO AI vision system.
